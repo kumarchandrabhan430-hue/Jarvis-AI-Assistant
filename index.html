@@ -1,49 +1,71 @@
-
 <!DOCTYPE html>
 <html lang="hi">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#07111f">
 <title>Jarvis AI</title>
 <style>
+*{box-sizing:border-box}
 body{margin:0;background:#07111f;color:#eaf6ff;font-family:Arial,sans-serif;display:flex;justify-content:center;min-height:100vh}
-main{width:100%;max-width:480px;padding:24px;box-sizing:border-box}
-h1{color:#42d9ff;text-align:center;margin-top:50px}
+main{width:100%;max-width:520px;padding:20px}
+h1{color:#42d9ff;text-align:center;margin:32px 0 8px;letter-spacing:3px}
 p{text-align:center;color:#9db7ce}
-#chat{height:55vh;overflow:auto;border:1px solid #21445c;border-radius:16px;padding:12px;margin:22px 0}
-.msg{background:#12283b;padding:12px;border-radius:12px;margin:10px 0;white-space:pre-wrap}
-input{box-sizing:border-box;width:100%;padding:15px;border-radius:12px;border:1px solid #42d9ff;background:#0c1d2d;color:white;font-size:16px}
-button{padding:13px;border:0;border-radius:10px;background:#16b9e8;color:#03111d;font-weight:bold;font-size:16px}
+#chat{height:58vh;overflow:auto;border:1px solid #21445c;border-radius:16px;padding:12px;margin:20px 0;background:#091827}
+.msg{background:#12283b;padding:12px;border-radius:12px;margin:10px 0;white-space:pre-wrap;line-height:1.5}
+.user{border-left:3px solid #42d9ff}
+.jarvis{border-left:3px solid #19d39a}
+form{display:flex;gap:8px}
+input{min-width:0;flex:1;padding:15px;border-radius:12px;border:1px solid #42d9ff;background:#0c1d2d;color:white;font-size:16px}
+button{padding:13px;border:0;border-radius:10px;background:#16b9e8;color:#03111d;font-weight:bold;font-size:15px}
 .actions{display:flex;gap:8px;margin-top:10px}
 .actions button{flex:1}
+button:disabled{opacity:.55}
+#status{font-size:12px;min-height:18px;color:#9db7ce}
 </style>
 </head>
 <body>
 <main>
 <h1>JARVIS AI</h1>
-<p>आपका पर्सनल असिस्टेंट</p>
-<div id="chat"><div class="msg">नमस्ते! मैं Jarvis हूँ। नीचे अपना संदेश लिखें।</div></div>
-<input id="message" placeholder="Jarvis से कुछ पूछें..." />
+<p>आपका हिंदी AI असिस्टेंट</p>
+<div id="chat" aria-live="polite"><div class="msg jarvis">नमस्ते! मैं Jarvis हूँ। अपना संदेश लिखें या बोलें।</div></div>
+<div id="status"></div>
+<form id="form">
+<input id="message" autocomplete="off" placeholder="Jarvis से कुछ पूछें..." aria-label="अपना संदेश लिखें">
+<button id="send" type="submit">भेजें</button>
+</form>
 <div class="actions">
-<button onclick="send()">भेजें</button>
-<button onclick="listen()">🎙️ बोलें</button>
+<button type="button" id="mic">🎙️ बोलें</button>
+<button type="button" id="speak">🔊 आवाज़ चालू</button>
 </div>
 </main>
 <script>
-const chat=document.getElementById('chat');
-function add(text){const d=document.createElement('div');d.className='msg';d.textContent=text;chat.appendChild(d);chat.scrollTop=chat.scrollHeight;}
-function send(){
- const i=document.getElementById('message');
- const q=i.value.trim();if(!q)return;
- add('आप: '+q);i.value='';
- add('Jarvis: आपका संदेश मिल गया। AI जवाब देने की सुविधा जोड़ने के लिए सुरक्षित AI backend कनेक्ट करना होगा।');
-}
-function listen(){
+const chat=document.getElementById("chat");
+const input=document.getElementById("message");
+const statusEl=document.getElementById("status");
+const sendButton=document.getElementById("send");
+let voiceOn=false;
+function add(text,kind){const d=document.createElement("div");d.className="msg "+kind;d.textContent=text;chat.appendChild(d);chat.scrollTop=chat.scrollHeight;}
+document.getElementById("form").addEventListener("submit",async e=>{
+ e.preventDefault();
+ const message=input.value.trim();if(!message)return;
+ add("आप: "+message,"user");input.value="";sendButton.disabled=true;statusEl.textContent="Jarvis जवाब तैयार कर रहा है...";
+ try{
+  const response=await fetch("/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message})});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.error||"सर्वर से जवाब नहीं मिला");
+  add("Jarvis: "+data.reply,"jarvis");
+  if(voiceOn&&"speechSynthesis" in window){const utterance=new SpeechSynthesisUtterance(data.reply);utterance.lang="hi-IN";speechSynthesis.speak(utterance);}
+  statusEl.textContent="";
+ }catch(error){add("Jarvis: "+error.message,"jarvis");statusEl.textContent="कनेक्शन की जाँच करें।";}
+ finally{sendButton.disabled=false;input.focus();}
+});
+document.getElementById("mic").addEventListener("click",()=>{
  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
- if(!SR){add('इस ब्राउज़र में आवाज़ पहचान उपलब्ध नहीं है। Chrome में आज़माएँ।');return;}
- const r=new SR();r.lang='hi-IN';r.onresult=e=>{document.getElementById('message').value=e.results[0][0].transcript;};r.start();
-}
+ if(!SR){statusEl.textContent="आवाज़ पहचान के लिए Chrome ब्राउज़र आज़माएँ।";return;}
+ const recognition=new SR();recognition.lang="hi-IN";recognition.onresult=e=>{input.value=e.results[0][0].transcript;};recognition.onerror=()=>statusEl.textContent="माइक की अनुमति या कनेक्शन जाँचें।";recognition.start();
+});
+document.getElementById("speak").addEventListener("click",e=>{voiceOn=!voiceOn;e.currentTarget.textContent=voiceOn?"🔊 आवाज़ चालू है":"🔊 आवाज़ चालू";});
 </script>
 </body>
 </html>
-  
